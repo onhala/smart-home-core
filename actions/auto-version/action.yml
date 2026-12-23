@@ -1,0 +1,50 @@
+name: Automatic version
+description: Compute the next SemVer version from Conventional Commits, write it to files, commit, tag and start the release workflows.
+
+inputs:
+  files:
+    description: 'Places that contain the version, one per line: "path: text with {version}".'
+    default: ''
+  sync-command:
+    description: 'Command that writes the version itself (gets it in $NEW_VERSION). Used together with or instead of "files".'
+    default: ''
+  version-from:
+    description: 'Where to read the current version, "path: text with {version}". Default is the first line of "files".'
+    default: ''
+  changelog:
+    description: 'Changelog to update. Leave empty when there is none or sync-command writes it.'
+    default: ''
+  dispatch:
+    description: 'Release workflows to start, separated by spaces. A tag pushed by GITHUB_TOKEN does not start them.'
+    default: ''
+  tag:
+    description: 'Set to "false" when the release workflow creates the tag.'
+    default: 'true'
+  bump:
+    description: 'auto, patch, minor or major.'
+    default: auto
+  dry-run:
+    description: 'Set to "true" to only print the result.'
+    default: 'false'
+
+outputs:
+  version:
+    description: New version, empty when there is nothing to release.
+    value: ${{ steps.run.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        IN_FILES: ${{ inputs.files }}
+        IN_SYNC: ${{ inputs.sync-command }}
+        IN_FROM: ${{ inputs.version-from }}
+        IN_CHANGELOG: ${{ inputs.changelog }}
+        IN_DISPATCH: ${{ inputs.dispatch }}
+        IN_TAG: ${{ inputs.tag }}
+        IN_BUMP: ${{ inputs.bump }}
+        IN_DRY_RUN: ${{ inputs.dry-run }}
+        GH_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/auto_version.py"

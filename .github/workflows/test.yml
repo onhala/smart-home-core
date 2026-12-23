@@ -41,3 +41,20 @@ jobs:
     - name: Run tests with pytest
       run: |
         pytest tests/ --cov=smarthome --cov-report=term-missing
+
+  auto-version:
+    name: Automatic version (dry run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: ./actions/auto-version
+      with:
+        files: |
+          pyproject.toml: version = "{version}"
+          smarthome/__init__.py: __version__ = "{version}"
+          README.md: refs/tags/v{version}
+        dry-run: 'true'
