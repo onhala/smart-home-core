@@ -8,7 +8,7 @@ Sdílená Python knihovna pro mikroslužby chytrého domu v ekosystému **Loxone
 
 ### Do `requirements.txt` v závislém projektu:
 ```text
-smart-home-core @ https://github.com/onhala/smart-home-core/archive/refs/tags/v1.1.0.tar.gz
+smart-home-core @ https://github.com/onhala/smart-home-core/archive/refs/tags/v1.2.0.tar.gz
 ```
 Archiv na rozdíl od `git+https` nepotřebuje v Docker image ani na LoxBerry nainstalovaný git.
 
