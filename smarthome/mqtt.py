@@ -10,7 +10,7 @@ Zabezpečuje sjednocené chování pro MQTT v Loxone/HomeKit ekosystému:
 
 import time
 import logging
-from typing import Dict, Any, Callable, Optional
+from typing import Dict, Any, Callable, Optional, Tuple
 import paho.mqtt.client as mqtt
 
 logger = logging.getLogger("SmartHomeMQTT")
@@ -33,7 +33,11 @@ class SmartHomeMQTTClient:
         self.lwt_topic = lwt_topic
         self.on_message_callback = on_message_callback
 
-        self.client = mqtt.Client(client_id=self.client_id)
+        # paho-mqtt 2.x chce verzi callback API; VERSION1 odpovídá signaturám z 1.x
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id=self.client_id)
+        else:
+            self.client = mqtt.Client(client_id=self.client_id)
         if username and password:
             self.client.username_pw_set(username, password)
 
@@ -44,27 +48,29 @@ class SmartHomeMQTTClient:
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
 
-        self._state_cache: Dict[str, str] = {}
-        self._subscriptions = set()
+        self._state_cache: Dict[str, Tuple[str, int, bool]] = {}
+        self._subscriptions: Dict[str, int] = {}
         self.is_connected = False
 
     def register_state(self, topic: str, value: Any, retain: bool = True, qos: int = 1):
         """Uloží stav do paměti a publikuje ho do MQTT."""
         val_str = str(value)
-        self._state_cache[topic] = val_str
+        self._state_cache[topic] = (val_str, qos, retain)
         if self.is_connected:
             self.client.publish(topic, payload=val_str, qos=qos, retain=retain)
 
     def subscribe(self, topic: str, qos: int = 0):
         """Přihlásí k odběru téma."""
-        self._subscriptions.add(topic)
+        self._subscriptions[topic] = qos
         if self.is_connected:
             self.client.subscribe(topic, qos=qos)
 
     def publish(self, topic: str, payload: Any, qos: int = 1, retain: bool = True):
         """Publikuje zprávu na zadané téma s retain=True jako výchozí pro stavy."""
         val_str = str(payload)
-        self._state_cache[topic] = val_str
+        # Zprávy bez retain jsou jednorázové události, po reconnectu se neopakují
+        if retain:
+            self._state_cache[topic] = (val_str, qos, retain)
         if self.is_connected:
             return self.client.publish(topic, payload=val_str, qos=qos, retain=retain)
         return None
@@ -94,8 +100,8 @@ class SmartHomeMQTTClient:
                 self.client.publish(self.lwt_topic, payload="online", qos=1, retain=True)
 
             # 2. Obnovení odběrů
-            for topic in self._subscriptions:
-                self.client.subscribe(topic)
+            for topic, qos in list(self._subscriptions.items()):
+                self.client.subscribe(topic, qos=qos)
 
             # 3. Broadcast všech stavů pro LoxBerry MQTT Gateway UI
             self._broadcast_all_cached_states()
@@ -117,5 +123,5 @@ class SmartHomeMQTTClient:
     def _broadcast_all_cached_states(self):
         """Vypublikuje všechny uložené stavy do MQTT po opätovném připojení."""
         logger.info("📢 Broadcast stavů všech registrovaných témat pro LoxBerry Gateway UI...")
-        for topic, val in self._state_cache.items():
-            self.client.publish(topic, payload=val, qos=1, retain=True)
+        for topic, (val, qos, retain) in list(self._state_cache.items()):
+            self.client.publish(topic, payload=val, qos=qos, retain=retain)
