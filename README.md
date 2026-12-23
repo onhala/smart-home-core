@@ -75,3 +75,22 @@ from smarthome import parse_bool, setup_logging
 log = setup_logging("moje-sluzba", log_file="/var/log/moje-sluzba.log")
 debug = parse_bool("yes")
 ```
+
+---
+
+## 🔖 Automatické verze
+
+Akce `actions/auto-version` vydává verze stejně ve všech repozitářích. Po zeleném CI na hlavní větvi:
+
+1. spočítá verzi z commitů od posledního tagu,
+2. zapíše ji do souborů a changelogu,
+3. pushne commit i tag najednou a spustí vydání.
+
+| Commit | Verze |
+| :--- | :--- |
+| `feat!:` nebo `BREAKING CHANGE:` | major |
+| `feat:` | minor |
+| `fix:`, `perf:`, `refactor:`, `security:`, `revert:` | patch |
+| `docs:`, `test:`, `ci:`, `chore:`, `build:` | žádná, počká na další vydání |
+
+Repozitář bez tagů vydá nejdřív verzi, kterou má v souborech. Ručně zvýšená verze se znovu nezvyšuje. Vzor použití je v `.github/workflows/auto-version.yml`, popis vstupů v `actions/auto-version/action.yml`.

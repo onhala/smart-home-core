@@ -1,0 +1,55 @@
+name: Automatická verze
+
+# Po zeleném CI na hlavní větvi spočítá verzi z commitů, zapíše ji, založí tag a spustí vydání.
+# Ručně: Actions → Automatická verze → Run workflow, tam jde zvolit i typ verze.
+on:
+  workflow_run:
+    workflows: ["SmartHome Core CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Typ verze
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Spočítat a založit verzi
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # commit s verzí a tag
+      actions: write # spuštění vydání
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      # Mezitím sloučený commit ještě nemá hotové CI, verzi založí až jeho běh.
+      - id: tip
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          [ "$(git rev-parse HEAD)" = "$TESTED" ] && echo "ok=true" >> "$GITHUB_OUTPUT" || echo "Na větvi je novější commit, verzi založí jeho běh."
+      - if: steps.tip.outputs.ok == 'true'
+        uses: ./actions/auto-version
+        with:
+          bump: ${{ inputs.bump || 'auto' }}
+          files: |
+            pyproject.toml: version = "{version}"
+            smarthome/__init__.py: __version__ = "{version}"
+            README.md: refs/tags/v{version}
+          dispatch: release.yml
