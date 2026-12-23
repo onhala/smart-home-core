@@ -8,9 +8,10 @@ import os
 import time
 import json
 import logging
+import tempfile
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("SmartHomeHealth")
 
@@ -24,7 +25,22 @@ _STATUS_DATA: Dict[str, Any] = {
 }
 
 
-def update_status_file(file_path: str = "/tmp/status.json", extra_data: Dict[str, Any] = None):
+def write_json_atomic(file_path: str, data: Any, mode: int = 0o644):
+    """Zapíše JSON přes dočasný soubor, takže čtenář nikdy neuvidí rozepsaný obsah."""
+    directory = os.path.dirname(os.path.abspath(file_path))
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".status-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.chmod(tmp, mode)
+        os.replace(tmp, file_path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def update_status_file(file_path: str = "/tmp/status.json", extra_data: Optional[Dict[str, Any]] = None):
     """Aktualizuje a zapíše stavový JSON soubor pro watchdog."""
     if extra_data:
         _STATUS_DATA.update(extra_data)
@@ -32,9 +48,7 @@ def update_status_file(file_path: str = "/tmp/status.json", extra_data: Dict[str
     _STATUS_DATA["uptime_seconds"] = int(time.time() - _STATUS_DATA.get("start_time", time.time()))
 
     try:
-        os.makedirs(os.path.dirname(file_path), exist_ok=True)
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(_STATUS_DATA, f, indent=2)
+        write_json_atomic(file_path, _STATUS_DATA)
     except Exception as e:
         logger.warning(f"Nelze zapsat status soubor {file_path}: {e}")
 
